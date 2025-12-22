@@ -30,7 +30,8 @@
 //     return;
 //   }
 //   const embeddingModel = genAI.getGenerativeModel({
-//     model: "models/embedding-001",
+//     const MODEL = "models/gemini-2.5-flash";
+
 //   });
 
 //   const text = `
@@ -90,7 +91,7 @@ export async function ingestJsonToGemini(
   }
 
   const embeddingModel = genAI.getGenerativeModel({
-    model: "models/embedding-001",
+    model: "models/gemini-2.5-flash",
   });
 
   const text = `

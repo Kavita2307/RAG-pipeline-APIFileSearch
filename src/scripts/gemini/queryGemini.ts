@@ -9,7 +9,7 @@ export async function queryGemini(
   question: string,
 ): Promise<string> {
   const model = genAI.getGenerativeModel({
-    model: "models/embedding-001",
+    model: "models/gemini-2.5-flash",
   });
 
   const prompt = `

@@ -61,10 +61,30 @@ import { s3ObjectExists } from "./s3ObjectExists";
 import { ingestJsonFromS3 } from "./ingestJsonFromS3";
 import { ingestJsonToGemini } from "./ingestJsonToGemini";
 import path from "path/win32";
+import { uploadBufferToGeminiFileSearch } from "./gemini/uploadToFileSearch";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { Readable } from "stream";
 
+const REGION = process.env.AWS_REGION || "eu-north-1";
+const BUCKET = process.env.VIDEO_BUCKET!;
+const STORE_NAME = "fileSearchStores/mtb-recordings-store";
+
+if (!BUCKET) throw new Error("Missing VIDEO_BUCKET");
+if (!process.env.GEMINI_API_KEY) throw new Error("Missing GEMINI_API_KEY");
+const s3 = new S3Client({ region: REGION });
+
+function streamToBuffer(stream: Readable): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    stream.on("data", (chunk) => chunks.push(chunk));
+    stream.on("end", () => resolve(Buffer.concat(chunks)));
+    stream.on("error", reject);
+  });
+}
 async function run() {
   const bucket = process.env.VIDEO_BUCKET!;
   const metadataPrefix = process.env.METADATA_PREFIX!;
+  const storeName = "fileSearchStores/mtbrecordingsstore-8fn42mil47ro";
 
   const videos = await listAllVideos();
   console.log(`Found ${videos.length} videos`);
@@ -116,34 +136,80 @@ async function run() {
 
   //   console.log(`Converted & saved: ${jsonKey}`);
   // }
+  // const metadataFiles = await ingestJsonFromS3();
+
+  // console.log("🚀 Ingesting metadata into Gemini...");
+
+  // for (const item of metadataFiles) {
+  //   const { s3Key, body } = item;
+
+  //   // ✅ derive from filename
+  //   const fileName = path.basename(s3Key);
+  //   const fileId = fileName.replace(".json", "");
+  // await ingestJsonToGemini({
+  //   fileId,
+  //   fileName,
+  //   createdAt: body.created_at ?? new Date().toISOString(),
+  //   heading: body.title ?? "MTB Recording",
+  //   ...(body.s3_video_url && { s3Url: body.s3_video_url }),
+  //   body: body,
+  // });
+
+  //   console.log("✅ Uploaded to Gemini File Search");
+  //   console.log(result);
+  // }
   const metadataFiles = await ingestJsonFromS3();
 
-  console.log("🚀 Ingesting metadata into Gemini...");
+  if (metadataFiles.length === 0) {
+    console.log("⚠️ No metadata files found. Exiting.");
+    return;
+  }
+  console.log("🚀 Ingesting metadata into Gemini File Search...");
 
   for (const item of metadataFiles) {
     const { s3Key, body } = item;
 
-    // ✅ derive from filename
     const fileName = path.basename(s3Key);
     const fileId = fileName.replace(".json", "");
 
-    await ingestJsonToGemini({
-      fileId,
-      fileName,
-      createdAt: body.created_at ?? new Date().toISOString(),
-      heading: body.title ?? "MTB Recording",
-      ...(body.s3_video_url && { s3Url: body.s3_video_url }),
-      body: body,
-    });
+    console.log(`➡️ Uploading ${fileName}`);
+
+    // 1️⃣ Download JSON from S3
+    const s3Response = await s3.send(
+      new GetObjectCommand({
+        Bucket: process.env.VIDEO_BUCKET!,
+        Key: s3Key,
+      }),
+    );
+
+    const buffer = await streamToBuffer(s3Response.Body as Readable);
+
+    // 2️⃣ Upload JSON to Gemini File Search
+    const result = await uploadBufferToGeminiFileSearch(
+      storeName,
+      buffer,
+      "application/json",
+      {
+        displayName: fileId,
+        customMetadata: [
+          { key: "type", stringValue: "MTB" },
+          { key: "created_at", stringValue: body.created_at ?? "" },
+          { key: "source", stringValue: "assemblyai" },
+        ],
+        chunkingConfig: {
+          whiteSpaceConfig: {
+            maxTokensPerChunk: 512,
+            maxOverlapTokens: 50,
+          },
+        },
+      },
+    );
+
+    console.log(`✅ Uploaded: ${fileName}`);
+    console.log(result, "\n");
   }
 
-  // await ingestJsonToGemini({
-  //   fileName: jsonFromS3.file_name,
-  //   fileId: jsonFromS3.id,
-  //   createdAt: jsonFromS3.created_at ?? new Date().toISOString(),
-  //   heading: jsonFromS3.title ?? "MTB Recording",
-  // });
-  console.log("\n Video-to-JSON pipeline completed");
+  console.log("🎉 Video-to-JSON → Gemini File Search pipeline completed");
 }
 
 run().catch(console.error);
