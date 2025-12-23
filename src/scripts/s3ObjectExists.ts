@@ -5,9 +5,8 @@ const s3 = new S3Client({
   region: process.env.AWS_REGION || "eu-north-1",
 });
 
-/**
- * Check if an object exists in S3
- */
+// Check if an object exists in S3
+
 export async function s3ObjectExists(
   bucket: string,
   key: string,

@@ -1,9 +1,9 @@
 import "dotenv/config";
 
 import axios from "axios";
-import { sleep } from "../utils/sleep";
+import { sleep } from "../../utils/sleep";
 
-export async function waitForTranscript(transcriptId: string): Promise<any> {
+export async function waitForTranscription(transcriptId: string): Promise<any> {
   const url = `https://api.assemblyai.com/v2/transcript/${transcriptId}`;
 
   while (true) {

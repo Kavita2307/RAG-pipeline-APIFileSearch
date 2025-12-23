@@ -2,7 +2,7 @@ import "dotenv/config";
 
 import axios from "axios";
 
-export async function createTranscription(audioUrl: string): Promise<string> {
+export async function startTranscription(audioUrl: string): Promise<string> {
   const response = await axios.post(
     "https://api.assemblyai.com/v2/transcript",
     {
